@@ -1,0 +1,37 @@
+# ⚙️ Entornos virtuales
+venv/
+env/
+
+# 🔐 Variables de entorno
+.env
+
+# 🔄 Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 🧪 Archivos de prueba (desarrollo local)
+prueba.py
+prueba1.py
+prueba2.py
+prueba4.py
+prueba5.py
+
+# 🗂️ Archivos de logs
+*.log
+storage/logs/
+storage/*.log
+
+# 💾 SQLite u otras bases temporales
+*.sqlite
+*.db
+
+
+# 🧠 IDEs y herramientas
+.vscode/
+.idea/
+
+# 📦 Archivos de paquetes o compilación
+*.egg-info/
+dist/
+build/

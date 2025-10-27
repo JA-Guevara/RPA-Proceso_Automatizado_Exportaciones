@@ -1,0 +1,21 @@
+{
+  "eDeudaPendiente": "deuda_pendiente",
+  "eBajaRealizada": "nombre_estado",
+  "FechayHoraEjecuci_x00f3_nBaja_RP": "fecha_hora_inicio_rpa",
+  "FacturasPendientes_RPA": "facturas_pendientes_rpa",
+  "EstadoCuentaAnterior_RPA": "estado_cuenta_anterior_rpa",
+  "Situaci_x00f3_nAnterior_RPA": "situacion_cuenta_anterior_rpa",
+  "EstadoCuentaPosterior_RPA": "estado_cuenta_posterior_rpa",
+  "Situaci_x00f3_nPosterior_RPA": "situacion_cuenta_posterior_rpa",
+  "FormaPagoAnterior_RPA": "forma_pago_anterior_rpa",
+  "FormaPagoPosterior_RPA": "forma_pago_posterior_rpa",
+  "ServiciosAsignados_RPA": "servicios_asignados_rpa",
+  "ServiciosEliminados_RPA": "servicios_eliminados_rpa",
+  "PlanConsumoyComercialAsignado_RP": "plan_consumo_asignado_rpa",
+  "Notificaci_x00f3_nbaja_RPA": "fecha_hora_notificacion_baja_rpa",
+  "Antiguedadcuentaactiva_RPA": "antiguedad_meses_rpa",
+  "Observaciones": "mensaje_observacion_rpa",
+  "BilleterasPrePago": "billetera_prepago_rpa",
+  "Fecha_x0020_y_x0020_Hora_x0020_F": "fecha_hora_fin_rpa",
+  "Fecha_x0020_y_x0020_Hora_x0020_O": "fecha_hora_observacion_rpa"
+}
