@@ -1,18 +1,23 @@
 import logging
 import time
-from infrastructure.services.token_manager import TokenManager
-from infrastructure.database.database import SessionLocal
-from infrastructure.sharepoint_exporter.exportador_lista1 import ExportadorLista1
-from infrastructure.sharepoint_exporter.exportador_lista2 import ExportadorLista2
-from infrastructure.database.adapters.vista_sql_adapter import VistaSQLAdapter
-from infrastructure.database.adapters.migracion_adapter import MigracionAdapter  # ✅ nuevo import
-from application.use_cases.preparar_contexto import PreparadorDeContextos
 import json
 import os
 
+from infrastructure.services.token_manager import TokenManager
+from infrastructure.database.database import SessionLocal
+
+from infrastructure.sharepoint_exporter.exportador_lista1 import ExportadorLista1
+from infrastructure.sharepoint_exporter.exportador_lista2 import ExportadorLista2
+
+from infrastructure.database.adapters.vista_sql_adapter import VistaSQLAdapter
+from infrastructure.database.adapters.migracion_adapter import MigracionAdapter
+from application.use_cases.preparar_contexto import PreparadorDeContextos
+
 logger = logging.getLogger(__name__)
 
+
 class TaskManagerExportador:
+
     def __init__(self, intervalo: int = 30):
         self.intervalo = intervalo
         self.mapeos = {
@@ -21,68 +26,103 @@ class TaskManagerExportador:
         }
 
     def _cargar_mapeo(self, filename: str) -> dict:
-        ruta = os.path.join(os.path.dirname(__file__), "..", "mapeos", filename)
+        carpeta = os.path.join(os.path.dirname(__file__), "..", "mapeos")
+        ruta = os.path.abspath(os.path.join(carpeta, filename))
+
         if not os.path.exists(ruta):
-            logger.error(f"❌ No se encontró el mapeo {filename}")
+            logger.error(f"❌ No se encontró el archivo de mapeo: {ruta}")
             return {}
-        with open(ruta, "r", encoding="utf-8") as f:
-            return json.load(f)
+
+        try:
+            with open(ruta, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.error(f"❌ Error cargando mapeo {filename}: {e}")
+            return {}
+
+    def _refrescar_token(self, token_manager: TokenManager) -> str:
+        try:
+            return token_manager.get_token()
+        except Exception as e:
+            logger.error(f"❌ No se pudo refrescar token Graph API: {e}")
+            return None
 
     def iniciar(self):
-        logger.info("\n🚀 Iniciando ejecución del EXPORTADOR (modo continuo)...\n")
-        token = TokenManager().get_token()
-        if not token:
-            logger.error("❌ No se pudo obtener token.")
-            return
-        logger.info("🔐 Token obtenido correctamente.")
 
-        db_session = SessionLocal()
-        adapter = VistaSQLAdapter()
-        preparador = PreparadorDeContextos()
-        migracion_adapter = MigracionAdapter()  # ✅ inicializamos el adapter de detalle
+        logger.info("\n🚀 Iniciando ejecución del EXPORTADOR (modo continuo)...\n")
+
+        token_manager = TokenManager()
+        token = self._refrescar_token(token_manager)
+
+        if not token:
+            logger.error("❌ No se pudo obtener token inicial. Abortando...")
+            return
+
+        logger.info("🔐 Token inicial obtenido correctamente.")
+
+        vista_adapter = VistaSQLAdapter()
+        migracion_adapter = MigracionAdapter()
+        preparador_contexto = PreparadorDeContextos()
 
         try:
             while True:
-                pendientes = adapter.obtener_pendientes()
+
+                # 🟦 Refrescar token antes de cada ciclo
+                token = self._refrescar_token(token_manager)
+                if not token:
+                    logger.error("❌ Token inválido. Reintentando en 30s...")
+                    time.sleep(30)
+                    continue
+
+                pendientes = vista_adapter.obtener_pendientes()
+
                 if not pendientes:
-                    logger.info(f"⏸️ No hay pendientes. Esperando {self.intervalo}s...")
+                    logger.info(f"⏸️ No hay pendientes. Revisión en {self.intervalo}s...")
                     time.sleep(self.intervalo)
-                    continue  # vuelve a chequear
+                    continue
 
-                logger.info(f"📦 Encontrados {len(pendientes)} pendientes para exportar")
+                logger.info(f"📦 {len(pendientes)} pendientes detectados para exportación")
 
-                for tarea in pendientes:
-                    lista = "Lista_1" if tarea.get("id_tipo_lista") == 1 else "Lista_2"
-                    mapeo_campos = self.mapeos.get(lista, {})
-                    if not mapeo_campos:
-                        logger.warning(f"⚠️ Sin mapeo definido para {lista}, se omite.")
+                for registro in pendientes:
+
+                    # 🔍 Determinar lista destino
+                    id_tipo_lista = registro.get("id_tipo_lista")
+                    lista = "Lista_1" if id_tipo_lista == 1 else "Lista_2"
+
+                    mapeo = self.mapeos.get(lista)
+                    if not mapeo:
+                        logger.warning(f"⚠️ No existe mapeo JSON definido para {lista}. Registro omitido.")
                         continue
 
-                    contexto, id_elem, _ = preparador.preparar(tarea, lista)
-                    if not id_elem:
-                        logger.warning("⚠️ Registro sin id_sharepoint, se omite.")
+                    # 🧱 Preparar contexto completo para exportar
+                    contexto, id_sharepoint, _ = preparador_contexto.preparar(registro, lista)
+                    if not id_sharepoint:
+                        logger.warning(f"⚠️ Registro omitido: no contiene id_sharepoint válido.")
                         continue
-
-                    if lista == "Lista_1":
-                        exportador = ExportadorLista1(token, mapeo_campos)
-                    else:
-                        exportador = ExportadorLista2(token, mapeo_campos)
-
+                    # 🛠 Selección dinámica del exportador
+                    exportador = (
+                        ExportadorLista1(token, mapeo)
+                        if lista == "Lista_1"
+                        else ExportadorLista2(token, mapeo)
+                    )
                     try:
-                        exportador.actualizar_item(contexto, id_elem)
+                        # 🔧 Generar "fields" para Graph API
+                        fields = exportador.construir_fields(contexto)
+
+                        if not fields:
+                            logger.warning(f"⚠️ No hay campos válidos para exportar en item={id_sharepoint}")
+                            continue
+                        exportador.actualizar_item(id_sharepoint, fields)
                         migracion_adapter.actualizar_estado_exportacion(
-                            id_migracion=tarea["id_migracion"],
+                            id_migracion=registro["id_migracion"],
                             exportado=True
                         )
-                        logger.info(f"📤 Exportado y marcado: id_migracion={tarea['id_migracion']}")
+                        logger.info(f"✅ Exportado correctamente → migración={registro['id_migracion']}")
                     except Exception as e:
-                        logger.error(f"❌ Error exportando id_migracion={tarea['id_migracion']}: {e}")
-
-                logger.info("✅ Lote de pendientes procesado. Volviendo a consultar...\n")
+                        logger.error(f"❌ Error exportando migración={registro['id_migracion']}: {e}")
+                logger.info("✅ Lote exportado. Próxima revisión...\n")
                 time.sleep(self.intervalo)
-
         except Exception as e:
-            logger.exception(f"❌ Error general en TaskManagerExportador: {e}")
+            logger.exception(f"❌ Error fatal en TaskManagerExportador: {e}")
         finally:
-            db_session.close()
-            logger.info("🧹 Sesión cerrada.")
+            logger.info("🧹 Limpieza final completada.")

@@ -6,7 +6,11 @@ logger = logging.getLogger(__name__)
 
 
 class ExportadorLista2(ExportadorBase):
-    def __init__(self, token: str, mapeo_campos: dict):
-        endpoint = EnvConfig.EXP_SP_LIST2_ENDPOINT + "/items"
-        metadata_type = "SP.Data.Ejecucin_x0020_Pre_x0020_Pago_x0020_R_x0020_a_x0020_PrePagoListItem"
-        super().__init__(token, endpoint, mapeo_campos, metadata_type)
+
+    def __init__(self, token, mapeo_campos):
+        super().__init__(
+            token,
+            EnvConfig.EXP_SITE_ID,
+            EnvConfig.EXP_LIST2_ID,
+            mapeo_campos
+        )

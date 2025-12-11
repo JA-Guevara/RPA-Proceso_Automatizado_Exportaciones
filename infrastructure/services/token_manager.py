@@ -1,50 +1,53 @@
 import requests
-import logging
 import time
+import logging
 from config.config import EnvConfig
 
 logger = logging.getLogger(__name__)
 
 class TokenManager:
     def __init__(self):
-        self.tenant_id = EnvConfig.EXP_SP_TENANT_ID
-        self.client_id = f"{EnvConfig.EXP_SP_CLIENT_ID}@{self.tenant_id}"
-        self.client_secret = EnvConfig.EXP_SP_CLIENT_SECRET
-        self.resource = EnvConfig.EXP_SP_RESOURCE
+        self.tenant_id = EnvConfig.EXP_TENANT_ID
+        self.client_id = EnvConfig.EXP_CLIENT_ID
+        self.client_secret = EnvConfig.EXP_CLIENT_SECRET
+        self.scope = EnvConfig.EXP_GRAPH_SCOPE
+
         self.token = None
-        self.expiry_time = 0  # timestamp en segundos
+        self.expira_en = 0 
 
     def get_token(self) -> str:
-        now = time.time()
-        # Si ya tengo token válido, lo devuelvo
-        if self.token and now < self.expiry_time:
+        ahora = time.time()
+
+        if self.token and ahora < self.expira_en:
             return self.token
-
-        url = f"https://accounts.accesscontrol.windows.net/{self.tenant_id}/tokens/OAuth/2"
-
+        url = f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0/token"
         data = {
             "grant_type": "client_credentials",
             "client_id": self.client_id,
             "client_secret": self.client_secret,
-            "resource": self.resource
+            "scope": self.scope
         }
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-
+        headers = {
+            "Content-Type": "application/x-www-form-urlencoded"
+        }
         try:
-            response = requests.post(url, data=data, headers=headers)
+            response = requests.post(url, data=data, headers=headers, timeout=30)
             response.raise_for_status()
-            result = response.json()
 
-            self.token = result.get("access_token")
-            expires_in = int(result.get("expires_in", 3600))  # segundos
-            self.expiry_time = now + expires_in - 60  # margen de 1 min
+            body = response.json()
+            access_token = body.get("access_token")
+            expires_in = int(body.get("expires_in", 3600))  
 
-            if not self.token:
-                raise ValueError("Token no encontrado en la respuesta")
+            if not access_token:
+                raise ValueError("Token Graph no encontrado en la respuesta.")
 
-            logger.info(f"🔐 Token obtenido, expira en {expires_in} segundos.")
+            self.token = access_token
+            self.expira_en = ahora + expires_in - 60  
+
+            logger.info("🔐 Token Graph obtenido correctamente (válido por 1 hora).")
+
             return self.token
 
         except Exception as e:
-            logger.error(f"❌ Error al obtener el token de acceso: {e}")
+            logger.error(f"❌ Error al obtener token Graph: {e}")
             return None
