@@ -1,22 +1,24 @@
-import logging
-import time
 import json
+import logging
 import os
+import time
 
+from application.use_cases.preparar_contexto import PreparadorDeContextos
+from infrastructure.database.adapters.migracion_adapter import MigracionAdapter
+from infrastructure.database.adapters.vista_sql_adapter import VistaSQLAdapter
 from infrastructure.services.token_manager import TokenManager
-from infrastructure.database.database import SessionLocal
-
 from infrastructure.sharepoint_exporter.exportador_lista1 import ExportadorLista1
 from infrastructure.sharepoint_exporter.exportador_lista2 import ExportadorLista2
-
-from infrastructure.database.adapters.vista_sql_adapter import VistaSQLAdapter
-from infrastructure.database.adapters.migracion_adapter import MigracionAdapter
-from application.use_cases.preparar_contexto import PreparadorDeContextos
 
 logger = logging.getLogger(__name__)
 
 
 class TaskManagerExportador:
+
+    LISTAS_POR_ID = {
+        1: "Lista_1",
+        2: "Lista_2",
+    }
 
     def __init__(self, intervalo: int = 30):
         self.intervalo = intervalo
@@ -37,18 +39,30 @@ class TaskManagerExportador:
             with open(ruta, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
-            logger.error(f"❌ Error cargando mapeo {filename}: {e}")
+            logger.error(f"❌ Error cargando mapeo {filename}: {e}", exc_info=True)
             return {}
 
-    def _refrescar_token(self, token_manager: TokenManager) -> str:
+    def _refrescar_token(self, token_manager: TokenManager) -> str | None:
         try:
             return token_manager.get_token()
         except Exception as e:
-            logger.error(f"❌ No se pudo refrescar token Graph API: {e}")
+            logger.error(f"❌ No se pudo refrescar token Graph API: {e}", exc_info=True)
             return None
 
-    def iniciar(self):
+    def _resolver_lista(self, registro: dict) -> str | None:
+        id_tipo_lista = registro.get("id_tipo_lista")
+        return self.LISTAS_POR_ID.get(id_tipo_lista)
 
+    def _crear_exportador(self, lista: str, token: str, mapeo: dict):
+        if lista == "Lista_1":
+            return ExportadorLista1(token, mapeo)
+
+        if lista == "Lista_2":
+            return ExportadorLista2(token, mapeo)
+
+        return None
+
+    def iniciar(self):
         logger.info("\n🚀 Iniciando ejecución del EXPORTADOR (modo continuo)...\n")
 
         token_manager = TokenManager()
@@ -66,9 +80,8 @@ class TaskManagerExportador:
 
         try:
             while True:
-
-                # 🟦 Refrescar token antes de cada ciclo
                 token = self._refrescar_token(token_manager)
+
                 if not token:
                     logger.error("❌ Token inválido. Reintentando en 30s...")
                     time.sleep(30)
@@ -84,45 +97,90 @@ class TaskManagerExportador:
                 logger.info(f"📦 {len(pendientes)} pendientes detectados para exportación")
 
                 for registro in pendientes:
-
-                    # 🔍 Determinar lista destino
+                    id_migracion = registro.get("id_migracion")
                     id_tipo_lista = registro.get("id_tipo_lista")
-                    lista = "Lista_1" if id_tipo_lista == 1 else "Lista_2"
+
+                    lista = self._resolver_lista(registro)
+
+                    if not lista:
+                        logger.warning(
+                            f"⚠️ id_tipo_lista no soportado: {id_tipo_lista}. "
+                            f"Registro omitido. id_migracion={id_migracion}"
+                        )
+                        continue
 
                     mapeo = self.mapeos.get(lista)
+
                     if not mapeo:
-                        logger.warning(f"⚠️ No existe mapeo JSON definido para {lista}. Registro omitido.")
+                        logger.warning(
+                            f"⚠️ No existe mapeo JSON definido para {lista}. "
+                            f"Registro omitido. id_migracion={id_migracion}"
+                        )
                         continue
 
-                    # 🧱 Preparar contexto completo para exportar
-                    contexto, id_sharepoint, _ = preparador_contexto.preparar(registro, lista)
-                    if not id_sharepoint:
-                        logger.warning(f"⚠️ Registro omitido: no contiene id_sharepoint válido.")
-                        continue
-                    # 🛠 Selección dinámica del exportador
-                    exportador = (
-                        ExportadorLista1(token, mapeo)
-                        if lista == "Lista_1"
-                        else ExportadorLista2(token, mapeo)
+                    contexto, id_sharepoint, _ = preparador_contexto.preparar(
+                        registro,
+                        lista,
                     )
+
+                    if not id_sharepoint:
+                        logger.warning(
+                            f"⚠️ Registro omitido: no contiene id_sharepoint válido. "
+                            f"id_migracion={id_migracion}"
+                        )
+                        continue
+
+                    exportador = self._crear_exportador(lista, token, mapeo)
+
+                    if not exportador:
+                        logger.warning(
+                            f"⚠️ No se pudo crear exportador para {lista}. "
+                            f"id_migracion={id_migracion}"
+                        )
+                        continue
+
                     try:
-                        # 🔧 Generar "fields" para Graph API
                         fields = exportador.construir_fields(contexto)
 
                         if not fields:
-                            logger.warning(f"⚠️ No hay campos válidos para exportar en item={id_sharepoint}")
+                            logger.warning(
+                                f"⚠️ No hay campos válidos para exportar en "
+                                f"item={id_sharepoint}, id_migracion={id_migracion}"
+                            )
                             continue
+
                         exportador.actualizar_item(id_sharepoint, fields)
-                        migracion_adapter.actualizar_estado_exportacion(
-                            id_migracion=registro["id_migracion"],
-                            exportado=True
+
+                        marcado = migracion_adapter.actualizar_estado_exportacion(
+                            id_migracion=id_migracion,
+                            exportado=True,
                         )
-                        logger.info(f"✅ Exportado correctamente → migración={registro['id_migracion']}")
+
+                        if marcado:
+                            logger.info(
+                                f"✅ Exportado correctamente → "
+                                f"migración={id_migracion}, item={id_sharepoint}, lista={lista}"
+                            )
+                        else:
+                            logger.warning(
+                                f"⚠️ Item {id_sharepoint} actualizado en SharePoint, "
+                                f"pero no se marcó estado_exportacion "
+                                f"(migración={id_migracion}). "
+                                "Se reintentará en el próximo ciclo."
+                            )
+
                     except Exception as e:
-                        logger.error(f"❌ Error exportando migración={registro['id_migracion']}: {e}")
+                        logger.error(
+                            f"❌ Error exportando migración={id_migracion}, "
+                            f"item={id_sharepoint}, lista={lista}: {e}",
+                            exc_info=True,
+                        )
+
                 logger.info("✅ Lote exportado. Próxima revisión...\n")
                 time.sleep(self.intervalo)
+
         except Exception as e:
             logger.exception(f"❌ Error fatal en TaskManagerExportador: {e}")
+
         finally:
             logger.info("🧹 Limpieza final completada.")

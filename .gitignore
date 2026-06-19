@@ -21,6 +21,13 @@ prueba5.py
 *.log
 storage/logs/
 storage/*.log
+registros_prueba.json
+contexto_prueba.json
+variables_base.json
+scripts/
+scripts/contexto_prueba.json
+scripts/variables_base.json
+scripts/registros_prueba.json
 
 # 💾 SQLite u otras bases temporales
 *.sqlite

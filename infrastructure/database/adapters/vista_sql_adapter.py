@@ -1,48 +1,38 @@
-from sqlalchemy import text
-from infrastructure.database.database import SessionLocal
-from config.config import EnvConfig
 import logging
+from infrastructure.database.database import SessionLocal
+from infrastructure.database.repositories.vista_exportacion_sharepoint_repository import (
+    VistaExportacionSharepointRepository,
+)
 
 logger = logging.getLogger(__name__)
 
 class VistaSQLAdapter:
     def __init__(self):
-        self.vista = EnvConfig.EXP_BOT_VISTA
-        logger.info(f"⚙️ VistaSQLAdapter inicializado → Vista: {self.vista}")
+        self.repository = VistaExportacionSharepointRepository()
+        logger.info("⚙️ VistaSQLAdapter inicializado (vista dbo.vistaExportacionSharepoint, ORM).")
 
-    def obtener_pendientes(self, limite: int = 1000) -> list[dict]:
-        """Obtiene los registros que la vista expone como pendientes de exportar (sin filtrar por id_estado)."""
+    def obtener_pendientes(self, limite: int = 50) -> list[dict]:
         try:
             with SessionLocal() as db:
-                sql = text(f"""
-                    SELECT TOP {limite} *
-                    FROM {self.vista} WITH (NOLOCK)
-                    ORDER BY id_migracion ASC
-                """)
-                result = db.execute(sql)
-                rows = result.mappings().all()
-
-                logger.info(f"📦 Registros obtenidos desde {self.vista}: {len(rows)} filas.")
-                return [dict(r) for r in rows]
-
+                return self.repository.obtener_pendientes_exportacion(db, limite)
         except Exception as e:
-            logger.error(f"❌ Error consultando la vista {self.vista}: {e}", exc_info=True)
+            logger.error(f"❌ Error consultando la vista de exportación: {e}", exc_info=True)
             return []
 
-    def hay_pendientes_para_exportar(self) -> bool:
-        """Verifica si la vista tiene al menos un registro disponible para exportar."""
+    def hay_pendientes(self) -> bool:
         try:
             with SessionLocal() as db:
-                sql = text(f"""
-                    SELECT TOP 1 1
-                    FROM {self.vista} WITH (NOLOCK)
-                """)
-                result = db.execute(sql)
-                hay = result.scalar() is not None
-
-                logger.info(f"🔍 Pendientes disponibles en {self.vista}: {'Sí' if hay else 'No'}.")
-                return hay
-
+                return self.repository.hay_pendientes_exportacion(db)
         except Exception as e:
-            logger.error(f"❌ Error validando pendientes en {self.vista}: {e}", exc_info=True)
+            logger.error(f"❌ Error validando pendientes de exportación: {e}", exc_info=True)
             return False
+
+    def obtener_por_id_migracion(self, id_migracion: int) -> dict | None:
+        try:
+            with SessionLocal() as db:
+                return self.repository.obtener_por_id_migracion(db, id_migracion)
+        except Exception as e:
+            logger.error(
+                f"❌ Error obteniendo migración {id_migracion} de la vista: {e}", exc_info=True
+            )
+            return None

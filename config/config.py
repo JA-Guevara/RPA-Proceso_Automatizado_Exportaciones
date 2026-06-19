@@ -17,11 +17,8 @@ class EnvConfig:
     EXP_LIST2_ID = os.getenv("EXP_LIST2_ID")
 
     # === SQL Server ===
-    EXP_DB_SERVER = os.getenv("EXP_DB_SERVER")
-    EXP_DB_NAME = os.getenv("EXP_DB_NAME")
-    EXP_DB_USER = os.getenv("EXP_DB_USER")
-    EXP_DB_PASSWORD = os.getenv("EXP_DB_PASSWORD")
-
+    EXP_DATABASE_URL = os.getenv("EXP_DATABASE_URL")
+    
     # === Bots config ===
     EXP_BOTS_LISTA1 = os.getenv("EXP_BOTS_LISTA1")
     EXP_BOTS_LISTA2 = os.getenv("EXP_BOTS_LISTA2")

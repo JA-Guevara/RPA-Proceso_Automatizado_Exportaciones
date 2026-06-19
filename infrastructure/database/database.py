@@ -1,38 +1,47 @@
-import pyodbc
+import logging
+
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
-from urllib.parse import quote_plus
+from sqlalchemy.orm import declarative_base, sessionmaker
+
 from config.config import EnvConfig
+
+logger = logging.getLogger(__name__)
 
 Base = declarative_base()
 
-encoded_user = quote_plus(EnvConfig.EXP_DB_USER)
-encoded_pass = quote_plus(EnvConfig.EXP_DB_PASSWORD)
-encoded_name = quote_plus(EnvConfig.EXP_DB_NAME)
-encoded_server = quote_plus(EnvConfig.EXP_DB_SERVER)
 
-DATABASE_URL = (
-    f"mssql+pyodbc://{encoded_user}:{encoded_pass}@{encoded_server}/{encoded_name}"
-    "?driver=ODBC+Driver+17+for+SQL+Server"
+def _resolver_database_url() -> str:
+    """Devuelve la URL de conexión validando que exista (fail-fast).
+
+    Evita armar un engine con ``None`` y reventar más tarde con un error críptico.
+    Se espera una cadena completa, p. ej.:
+        mssql+pyodbc://usuario:clave@servidor/base?driver=ODBC+Driver+17+for+SQL+Server
+    """
+    if not EnvConfig.EXP_DATABASE_URL:
+        raise RuntimeError(
+            "EXP_DATABASE_URL no está configurado. "
+            "Define EXP_DATABASE_URL en el archivo .env."
+        )
+
+    return EnvConfig.EXP_DATABASE_URL
+
+
+DATABASE_URL = _resolver_database_url()
+
+# pool_pre_ping: valida la conexión antes de usarla (evita errores por conexiones
+#   muertas tras la inactividad entre ciclos del worker).
+# pool_recycle: recicla conexiones cada 30 min para no chocar con timeouts del
+#   servidor/firewall en un proceso de larga duración.
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=1800,
 )
 
-try:
-    engine = create_engine(DATABASE_URL)
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-except Exception as e:
-    print(f"❌ Error al crear el engine de SQLAlchemy: {e}")
-    engine = None
-    SessionLocal = None
+SessionLocal = sessionmaker(
+    bind=engine,
+    autocommit=False,
+    autoflush=False,
+)
 
-def get_connection():
-    try:
-        return pyodbc.connect(
-            f"DRIVER={{ODBC Driver 17 for SQL Server}};"
-            f"SERVER={EnvConfig.EXP_DB_SERVER};"
-            f"DATABASE={EnvConfig.EXP_DB_NAME};"
-            f"UID={EnvConfig.EXP_DB_USER};"
-            f"PWD={EnvConfig.EXP_DB_PASSWORD}"
-        )
-    except Exception as e:
-        print(f"❌ Error al conectar con pyodbc directamente: {e}")
-        return None
+logger.info("🗄️ Engine SQLAlchemy del Exportador inicializado.")
