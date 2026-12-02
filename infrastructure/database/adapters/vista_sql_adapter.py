@@ -11,10 +11,16 @@ class VistaSQLAdapter:
         self.repository = VistaExportacionSharepointRepository()
         logger.info("⚙️ VistaSQLAdapter inicializado (vista dbo.vistaExportacionSharepoint, ORM).")
 
-    def obtener_pendientes(self, limite: int = 50) -> list[dict]:
+    def obtener_pendientes(
+        self,
+        limite: int = 50,
+        excluir_ids: list[int] | set[int] | None = None,
+    ) -> list[dict]:
         try:
             with SessionLocal() as db:
-                return self.repository.obtener_pendientes_exportacion(db, limite)
+                return self.repository.obtener_pendientes_exportacion(
+                    db, limite, excluir_ids=excluir_ids
+                )
         except Exception as e:
             logger.error(f"❌ Error consultando la vista de exportación: {e}", exc_info=True)
             return []

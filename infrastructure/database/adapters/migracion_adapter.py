@@ -41,3 +41,27 @@ class MigracionAdapter:
                 exc_info=True,
             )
             raise
+
+    def actualizar_estado_exportacion_lote(
+        self, ids_migracion: list[int], exportado: bool = True
+    ) -> int:
+        """Marca ``estado_exportacion`` en bloque en una sola transacción."""
+        if not ids_migracion:
+            return 0
+        try:
+            with SessionLocal() as db:
+                actualizados = self.repository.actualizar_estado_exportacion_lote(
+                    db, ids_migracion, exportado
+                )
+                db.commit()
+                logger.info(
+                    f"✅ estado_exportacion actualizado en lote → "
+                    f"{actualizados}/{len(ids_migracion)} filas (exportado={exportado})"
+                )
+                return actualizados
+        except Exception as e:
+            logger.error(
+                f"❌ Error actualizando estado_exportacion en lote ({len(ids_migracion)} IDs): {e}",
+                exc_info=True,
+            )
+            raise

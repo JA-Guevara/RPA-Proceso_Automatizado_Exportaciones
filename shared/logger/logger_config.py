@@ -2,10 +2,10 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 
-LOG_DIR = os.path.join("storage", "logs")
+LOG_DIR = os.getenv("EXP_LOG_DIR") or os.path.join("storage", "logs")
 SERVER_LOG_PATH = os.path.join(LOG_DIR, "server.log")
 
-MAX_LOG_SIZE = 90 * 1024 * 1024
+MAX_LOG_SIZE = 20 * 1024 * 1024
 BACKUP_COUNT = 3
 
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

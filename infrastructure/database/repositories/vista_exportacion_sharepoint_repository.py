@@ -26,10 +26,21 @@ class VistaExportacionSharepointRepository:
         stmt = select(VistaExportacionSharepointModel.id_migracion).limit(1)
         return db.execute(stmt).first() is not None
 
-    def obtener_pendientes_exportacion(self, db, limit: int = 50) -> list[dict]:
+    def obtener_pendientes_exportacion(
+        self,
+        db,
+        limit: int = 50,
+        excluir_ids: list[int] | set[int] | None = None,
+    ) -> list[dict]:
         """Devuelve hasta ``limit`` filas pendientes como lista de ``dict``."""
+        stmt = select(VistaExportacionSharepointModel)
+        if excluir_ids:
+            excluidos = list(dict.fromkeys(excluir_ids))[:1500]
+            for i in range(0, len(excluidos), 1000):
+                bloque = excluidos[i:i + 1000]
+                stmt = stmt.where(~VistaExportacionSharepointModel.id_migracion.in_(bloque))
         stmt = (
-            select(VistaExportacionSharepointModel)
+            stmt
             .order_by(VistaExportacionSharepointModel.id_migracion.asc())
             .limit(limit)
         )

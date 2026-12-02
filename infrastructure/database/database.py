@@ -32,10 +32,16 @@ DATABASE_URL = _resolver_database_url()
 #   muertas tras la inactividad entre ciclos del worker).
 # pool_recycle: recicla conexiones cada 30 min para no chocar con timeouts del
 #   servidor/firewall en un proceso de larga duración.
+engine_kwargs = {
+    "pool_pre_ping": True,
+    "pool_recycle": 1800,
+}
+if DATABASE_URL.lower().startswith("mssql"):
+    engine_kwargs["fast_executemany"] = True
+
 engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True,
-    pool_recycle=1800,
+    **engine_kwargs,
 )
 
 SessionLocal = sessionmaker(

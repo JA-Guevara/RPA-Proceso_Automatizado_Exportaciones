@@ -28,14 +28,14 @@ class PreparadorDeContextos:
         contexto["lote"] = registro.get("lote")
 
         # Migración detalle
-        contexto["id_detalle"] = registro.get("id_detalle")
-        contexto["detalle_id_migracion"] = registro.get("detalle_id_migracion")
+        contexto["id_detalle_migracion"] = registro.get("id_detalle_migracion")
+        contexto["id_detalle"] = registro.get("id_detalle_migracion") or registro.get("id_detalle")
         contexto["estado_exportacion"] = registro.get("estado_exportacion")
 
         # 🔹 Normalizar fechas antes de agregarlas
         contexto["fecha_hora_inicio_rpa"] = self.preparar_datos._normalizar_fecha(registro.get("fecha_hora_inicio"))
         contexto["fecha_hora_fin_rpa"] = self.preparar_datos._normalizar_fecha(registro.get("fecha_hora_fin"))
-        contexto["notificacion_baja"] = self.preparar_datos._normalizar_fecha(registro.get("notificacion_baja"))
+        contexto["notificacion_baja"] = registro.get("notificacion_baja")
         contexto["fecha_hora_observacion_rpa"] = self.preparar_datos._normalizar_fecha(registro.get("fecha_hora_observacion_rpa"))
         contexto["detalle_creado"] = self.preparar_datos._normalizar_fecha(registro.get("detalle_creado"))
         contexto["fecha_hora_notificacion_baja_rpa"] = self.preparar_datos._normalizar_fecha(registro.get("fecha_hora_notificacion_baja_rpa"))
